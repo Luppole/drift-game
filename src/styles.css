@@ -210,6 +210,7 @@ body::before {
   position: absolute; border-radius: 50%;
   pointer-events: none; will-change: left, top;
   display: flex; align-items: center; justify-content: center;
+  z-index: 4;
 }
 
 .stone-label {
@@ -232,6 +233,19 @@ body::before {
   background: rgba(255,255,255,0.32);
   filter: blur(1.5px);
   pointer-events: none;
+}
+
+/* Ghost preview: shown on d-pad hover */
+.stone-ghost {
+  position: absolute; border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.28;
+  transition: none;
+  z-index: 3;
+}
+.stone-ghost.ghost-lock {
+  opacity: 0.55;
+  border: 2px solid rgba(255,255,255,0.5);
 }
 
 .stone-locked {

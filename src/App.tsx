@@ -1,8 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 
-// ─────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────
 type Dir = 'up' | 'down' | 'left' | 'right'
 type GridSize = 5 | 6 | 7
 
@@ -25,9 +22,6 @@ interface Puzzle {
   dateKey: string
 }
 
-// ─────────────────────────────────────────────────────────────
-// PALETTE
-// ─────────────────────────────────────────────────────────────
 const PALETTE = [
   { color: '#ff4466', glow: 'rgba(255,68,102,0.6)' },
   { color: '#4499ff', glow: 'rgba(68,153,255,0.6)' },
@@ -36,9 +30,7 @@ const PALETTE = [
   { color: '#cc44ff', glow: 'rgba(204,68,255,0.6)' },
 ]
 
-// ─────────────────────────────────────────────────────────────
-// SEEDED RNG
-// ─────────────────────────────────────────────────────────────
+// ── RNG ──────────────────────────────────────────────────────
 function makeRng(seed: number) {
   let s = ((seed ^ 0xdeadbeef) >>> 0) || 1
   function next() { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 0x100000000 }
@@ -50,9 +42,7 @@ function makeRng(seed: number) {
   return { next, shuffle }
 }
 
-// ─────────────────────────────────────────────────────────────
-// SLIDE LOGIC
-// ─────────────────────────────────────────────────────────────
+// ── CORE MECHANICS ────────────────────────────────────────────
 function slide(stones: Stone[], n: number, dir: Dir): Stone[] {
   const next = stones.map(s => ({ ...s }))
   const unlocked = next.filter(s => !s.locked)
@@ -79,22 +69,18 @@ function slide(stones: Stone[], n: number, dir: Dir): Stone[] {
 }
 
 function stateKey(stones: Stone[]): string {
-  return stones.map(s => `${s.row},${s.col},${s.locked ? 1 : 0},${s.goalRow},${s.goalCol}`).join('|')
+  return stones.map(s => `${s.row},${s.col},${s.locked?1:0},${s.goalRow},${s.goalCol}`).join('|')
 }
-
 function didChange(a: Stone[], b: Stone[]): boolean {
   return a.some((s, i) => s.row !== b[i].row || s.col !== b[i].col || s.locked !== b[i].locked)
 }
 
-// ─────────────────────────────────────────────────────────────
-// BFS — returns shortest path, or null if none within maxDepth
-// ─────────────────────────────────────────────────────────────
+// ── BFS ───────────────────────────────────────────────────────
 function bfsSolve(initial: Stone[], n: number, maxDepth = 12): Dir[] | null {
   if (initial.every(s => s.locked)) return []
   const DIRS: Dir[] = ['up', 'down', 'left', 'right']
-  type Node = { stones: Stone[]; path: Dir[] }
-  const queue: Node[] = [{ stones: initial, path: [] }]
-  const visited = new Set<string>([stateKey(initial)])
+  const queue: { stones: Stone[]; path: Dir[] }[] = [{ stones: initial, path: [] }]
+  const visited = new Set([stateKey(initial)])
 
   while (queue.length > 0) {
     const { stones, path } = queue.shift()!
@@ -105,54 +91,44 @@ function bfsSolve(initial: Stone[], n: number, maxDepth = 12): Dir[] | null {
       const key = stateKey(next)
       if (visited.has(key)) continue
       visited.add(key)
-      const newPath = [...path, dir]
-      if (next.every(s => s.locked)) return newPath
-      queue.push({ stones: next, path: newPath })
+      const p = [...path, dir]
+      if (next.every(s => s.locked)) return p
+      queue.push({ stones: next, path: p })
     }
   }
   return null
 }
 
-// ─────────────────────────────────────────────────────────────
-// QUALITY SCORE — how many moves in solution lock >= 1 stone?
-// Higher = more "productive" moves = more intuitive puzzle
-// ─────────────────────────────────────────────────────────────
-function qualityScore(stones: Stone[], n: number, solution: Dir[]): number {
-  let sim = stones.map(s => ({ ...s }))
-  let score = 0
-  let prevLocked = 0
-  for (const dir of solution) {
-    const next = slide(sim, n, dir)
-    const nowLocked = next.filter(s => s.locked).length
-    if (nowLocked > prevLocked) score++
-    prevLocked = nowLocked
-    sim = next
+// Quality: how many moves lock at least one stone?
+function qualityScore(stones: Stone[], n: number, sol: Dir[]): number {
+  let sim = stones.map(s => ({ ...s })); let q = 0, prev = 0
+  for (const dir of sol) {
+    const nxt = slide(sim, n, dir)
+    const now = nxt.filter(s => s.locked).length
+    if (now > prev) q++
+    prev = now; sim = nxt
   }
-  return score
+  return q
 }
 
-// ─────────────────────────────────────────────────────────────
-// PUZZLE GENERATION
-// ─────────────────────────────────────────────────────────────
+// ── PUZZLE GENERATION ─────────────────────────────────────────
 function dateSeed(n: GridSize): number {
   const d = new Date()
   return (d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()) * 23 + n * 53
 }
 function dateKey(n: GridSize): string {
   const d = new Date()
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}-${n}`
+  return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}-${n}`
 }
 function numStones(n: GridSize): number { return n === 5 ? 3 : n === 6 ? 4 : 5 }
 
 function createPuzzle(n: GridSize): Puzzle {
   const base = dateSeed(n)
   const count = numStones(n)
-  // Reduced maxPar so puzzles are shorter and feel more approachable
   const [minPar, maxPar, maxSearch] =
     n === 5 ? [2, 5, 7] : n === 6 ? [3, 6, 9] : [4, 7, 11]
 
-  let bestPuzzle: Puzzle | null = null
-  let bestScore = -1
+  let best: Puzzle | null = null; let bestScore = -1
 
   for (let attempt = 0; attempt < 1000; attempt++) {
     const rng = makeRng(base + attempt * 997)
@@ -160,7 +136,6 @@ function createPuzzle(n: GridSize): Puzzle {
     const starts = shuffled.slice(0, count)
     const goals  = shuffled.slice(count, count * 2)
 
-    // No stone at its own goal; no two stones share a start or goal cell
     if (starts.some((pos, i) => pos === goals[i])) continue
     if (new Set([...starts, ...goals]).size !== count * 2) continue
 
@@ -174,41 +149,33 @@ function createPuzzle(n: GridSize): Puzzle {
     const sol = bfsSolve(stones, n, maxSearch)
     if (!sol || sol.length < minPar || sol.length > maxPar) continue
 
-    // Verify by replaying
     let check = stones.map(s => ({ ...s }))
     for (const d of sol) check = slide(check, n, d)
     if (!check.every(s => s.locked)) continue
 
-    // Quality: prefer puzzles where most moves directly lock at least one stone
-    const quality = qualityScore(stones, n, sol)
-    // score = quality (primary) + shorter solution (tiebreak)
-    const score = quality * 10 + (maxPar - sol.length)
-
+    const q = qualityScore(stones, n, sol)
+    const score = q * 10 + (maxPar - sol.length)
     if (score > bestScore) {
       bestScore = score
-      bestPuzzle = { n, stones, par: sol.length, solution: sol, dateKey: dateKey(n) }
+      best = { n, stones, par: sol.length, solution: sol, dateKey: dateKey(n) }
     }
-
-    // Accept early if quality ratio is high enough and we've tried enough attempts
-    if (attempt >= 30 && quality >= Math.ceil(sol.length * 0.6)) break
+    if (attempt >= 30 && q >= Math.ceil(sol.length * 0.6)) break
   }
 
-  if (bestPuzzle) return bestPuzzle
+  if (best) return best
 
-  // Fallback: trivially solvable in 1 move
-  const fbStones: Stone[] = Array.from({ length: count }, (_, i) => ({
+  // Fallback: trivially solvable in 1 move (slide right)
+  const fb: Stone[] = Array.from({ length: count }, (_, i) => ({
     id: i, color: PALETTE[i].color, glow: PALETTE[i].glow,
     row: i, col: 0, goalRow: i, goalCol: n - 1, locked: false,
   }))
-  return { n, stones: fbStones, par: 1, solution: ['right'], dateKey: dateKey(n) }
+  return { n, stones: fb, par: 1, solution: ['right'], dateKey: dateKey(n) }
 }
 
-// ─────────────────────────────────────────────────────────────
-// HELPERS
-// ─────────────────────────────────────────────────────────────
+// ── HELPERS ───────────────────────────────────────────────────
 function fmt(ms: number): string {
   const s = Math.floor(ms / 1000)
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`
 }
 function countdown(): string {
   const now = new Date()
@@ -221,9 +188,7 @@ function countdown(): string {
 const DIR_ARROW: Record<Dir, string> = { up: '↑', down: '↓', left: '←', right: '→' }
 const ANIM_MS = 240
 
-// ─────────────────────────────────────────────────────────────
-// APP
-// ─────────────────────────────────────────────────────────────
+// ── APP ───────────────────────────────────────────────────────
 export default function App() {
   const [size, setSize]           = useState<GridSize>(6)
   const [puzzle, setPuzzle]       = useState<Puzzle | null>(null)
@@ -237,6 +202,7 @@ export default function App() {
   const [animating, setAnimating] = useState(false)
   const [solving, setSolving]     = useState(false)
   const [flashDir, setFlashDir]   = useState<Dir | null>(null)
+  const [previewDir, setPreviewDir] = useState<Dir | null>(null)  // hover preview
   const [hintDir, setHintDir]     = useState<Dir | null>(null)
   const [hintUsed, setHintUsed]   = useState(false)
   const [mounted, setMounted]     = useState(false)
@@ -252,7 +218,7 @@ export default function App() {
   const cancelSolve = useRef(false)
   const touchStart  = useRef<{ x: number; y: number } | null>(null)
 
-  // Generate puzzle on size change
+  // Generate puzzle
   useEffect(() => {
     setLoading(true); setMounted(false)
     cancelSolve.current = true
@@ -265,19 +231,18 @@ export default function App() {
       setWon(false); setShowWin(false)
       setElapsed(0); setStartedAt(null)
       setFlashDir(null); setHintDir(null); setHintUsed(false)
+      setPreviewDir(null)
       setLoading(false)
       setTimeout(() => setMounted(true), 60)
     }, 20)
     return () => clearTimeout(t)
   }, [size])
 
-  // Countdown to next puzzle
   useEffect(() => {
     const id = setInterval(() => setNextIn(countdown()), 1000)
     return () => clearInterval(id)
   }, [])
 
-  // Elapsed timer
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current)
     if (startedAt && !won)
@@ -291,9 +256,8 @@ export default function App() {
     if (!didChange(stones, next)) return
 
     setStartedAt(t => t ?? Date.now())
-    setHintDir(null)
-    setAnimating(true)
-    setFlashDir(dir)
+    setHintDir(null); setPreviewDir(null)
+    setAnimating(true); setFlashDir(dir)
     setHistory(h => [...h, stones.map(s => ({ ...s }))])
     setMoveLog(h => [...h.slice(-7), dir])
     setStones(next)
@@ -301,13 +265,11 @@ export default function App() {
 
     if (animRef.current) clearTimeout(animRef.current)
     animRef.current = setTimeout(() => {
-      setAnimating(false)
-      setFlashDir(null)
+      setAnimating(false); setFlashDir(null)
       if (next.every(s => s.locked)) {
         setWon(true); setShowWin(true)
         if (timerRef.current) clearInterval(timerRef.current)
-        const ns = streak + 1
-        setStreak(ns)
+        const ns = streak + 1; setStreak(ns)
         localStorage.setItem('drift-streak', String(ns))
       }
     }, ANIM_MS + 20)
@@ -316,11 +278,8 @@ export default function App() {
   const undo = useCallback(() => {
     if (animating || won || solving || history.length === 0) return
     const prev = history[history.length - 1]
-    setAnimating(true)
-    setFlashDir(null); setHintDir(null)
-    setStones(prev)
-    setHistory(h => h.slice(0, -1))
-    setMoveLog(h => h.slice(0, -1))
+    setAnimating(true); setFlashDir(null); setHintDir(null)
+    setStones(prev); setHistory(h => h.slice(0, -1)); setMoveLog(h => h.slice(0, -1))
     if (animRef.current) clearTimeout(animRef.current)
     animRef.current = setTimeout(() => setAnimating(false), ANIM_MS + 20)
   }, [animating, won, solving, history])
@@ -331,73 +290,71 @@ export default function App() {
     if (solveRef.current) clearTimeout(solveRef.current)
     if (animRef.current) clearTimeout(animRef.current)
     setSolving(false); setAnimating(false)
-    setFlashDir(null); setHintDir(null)
+    setFlashDir(null); setHintDir(null); setPreviewDir(null)
     setStones(puzzle.stones.map(s => ({ ...s })))
     setHistory([]); setMoveLog([]); setMoves(0)
-    setWon(false); setShowWin(false)
-    setElapsed(0); setStartedAt(null)
+    setWon(false); setShowWin(false); setElapsed(0); setStartedAt(null)
   }, [puzzle])
 
-  // Hint: run BFS from CURRENT board state — always gives a valid next move
+  // Hint: BFS from current state, always gives valid next move
   const showHint = useCallback(() => {
     if (!puzzle || won || solving) return
     setHintUsed(true)
-    const sol = bfsSolve(stones, puzzle.n, 12)
-    if (sol && sol.length > 0) {
-      setHintDir(sol[0])
-    } else {
-      // Already solved or no solution reachable — show nothing
-      setHintDir(null)
-    }
+    // Try from current state first
+    const sol = bfsSolve(stones, puzzle.n, 15)
+    if (sol && sol.length > 0) { setHintDir(sol[0]); return }
+    // Fall back to solution from initial state
+    setHintDir(puzzle.solution[0])
   }, [puzzle, won, solving, stones])
 
-  // Watch Solve: animate the BFS-optimal solution from current position
+  // Watch solve — reset if stuck, then animate
   const watchSolve = useCallback(() => {
-    if (!puzzle || won || solving) return
-    const sol = bfsSolve(stones, puzzle.n, 15)
-    if (!sol || sol.length === 0) return
+    if (!puzzle || solving) return
 
-    // Pre-compute all board snapshots so we don't depend on React state mid-animation
-    const snapshots: Array<{ stones: Stone[]; dir: Dir }> = []
-    let sim = stones.map(s => ({ ...s }))
+    // Try to solve from current state
+    let sol = bfsSolve(stones, puzzle.n, 15)
+    let startSt = stones
+
+    if (!sol) {
+      // Can't find path from here — reset to initial state, use stored solution
+      sol = puzzle.solution
+      startSt = puzzle.stones
+      setStones(puzzle.stones.map(s => ({ ...s })))
+      setHistory([]); setMoveLog([]); setMoves(0)
+      setFlashDir(null); setHintDir(null)
+    }
+    if (sol.length === 0) { if (won) return; return }
+
+    // Pre-compute all board states from startSt
+    const snaps: { stones: Stone[]; dir: Dir }[] = []
+    let sim = startSt.map(s => ({ ...s }))
     for (const dir of sol) {
       sim = slide(sim, puzzle.n, dir)
-      snapshots.push({ stones: sim.map(s => ({ ...s })), dir })
+      snaps.push({ stones: sim.map(s => ({ ...s })), dir })
     }
 
     cancelSolve.current = false
-    setSolving(true)
-    setHintDir(null)
+    setSolving(true); setHintDir(null)
     setStartedAt(t => t ?? Date.now())
 
     let idx = 0
     const step = () => {
-      if (cancelSolve.current || idx >= snapshots.length) { setSolving(false); return }
-      const { stones: nextStones, dir } = snapshots[idx]
-
-      setAnimating(true)
-      setFlashDir(dir)
-      setStones(nextStones)
-      setMoveLog(log => [...log.slice(-7), dir])
-      setMoves(m => m + 1)
-
+      if (cancelSolve.current || idx >= snaps.length) { setSolving(false); return }
+      const { stones: ns, dir } = snaps[idx]
+      setAnimating(true); setFlashDir(dir)
+      setStones(ns); setMoveLog(log => [...log.slice(-7), dir]); setMoves(m => m + 1)
       solveRef.current = setTimeout(() => {
         if (cancelSolve.current) { setSolving(false); setAnimating(false); setFlashDir(null); return }
-        setAnimating(false)
-        setFlashDir(null)
-
-        if (nextStones.every(s => s.locked)) {
-          setWon(true); setShowWin(true)
-          setSolving(false)
+        setAnimating(false); setFlashDir(null)
+        if (ns.every(s => s.locked)) {
+          setWon(true); setShowWin(true); setSolving(false)
           if (timerRef.current) clearInterval(timerRef.current)
           return
         }
-        idx++
-        step()
+        idx++; step()
       }, ANIM_MS + 100)
     }
-
-    solveRef.current = setTimeout(step, 300)
+    solveRef.current = setTimeout(step, 350)
   }, [puzzle, won, solving, stones])
 
   // Keyboard
@@ -416,7 +373,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler)
   }, [makeMove, undo, reset, solving])
 
-  // Touch swipe on grid
   const onTouchStart = (e: React.TouchEvent) => {
     touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
   }
@@ -437,13 +393,33 @@ export default function App() {
   const stonePx = Math.round(cellPx * 0.56)
   const offset  = Math.round((cellPx - stonePx) / 2)
   const gridPx  = cellPx * n
-  const locked  = stones.filter(s => s.locked).length
   const count   = numStones(n)
+  const locked  = stones.filter(s => s.locked).length
   const parDiff = moves - puzzle.par
   const parLabel = won
     ? parDiff <= -2 ? 'Eagle' : parDiff === -1 ? 'Birdie' : parDiff === 0 ? 'Par' : parDiff === 1 ? 'Bogey' : `+${parDiff}`
     : moves === 0 ? `Par ${puzzle.par}` : parDiff === 0 ? 'At par' : parDiff < 0 ? `${parDiff}` : `+${parDiff}`
   const parColor = !won && moves === 0 ? 'var(--muted)' : parDiff < 0 ? '#44ee88' : parDiff === 0 ? '#ffcc44' : '#ff6655'
+
+  // Compute preview stones when hovering a d-pad button
+  const canPreview = !animating && !won && !solving
+  const previewStones = canPreview && previewDir
+    ? slide(stones, puzzle.n, previewDir)
+    : null
+
+  const dpadBtn = (dir: Dir) => (
+    <button
+      key={dir}
+      className={`dpad-btn${flashDir === dir ? ' flash' : ''}${hintDir === dir ? ' hint' : ''}`}
+      onClick={() => { setPreviewDir(null); makeMove(dir) }}
+      onMouseEnter={() => canPreview && setPreviewDir(dir)}
+      onMouseLeave={() => setPreviewDir(null)}
+      disabled={solving}
+      aria-label={dir}
+    >
+      {DIR_ARROW[dir]}
+    </button>
+  )
 
   return (
     <div className="app">
@@ -460,20 +436,18 @@ export default function App() {
             <p className="logo-sub">Daily Slide Puzzle</p>
           </div>
         </div>
-        <div className="hdr-actions">
-          <button className="icon-btn" onClick={() => setShowHelp(true)} title="How to play">?</button>
-        </div>
+        <button className="icon-btn" onClick={() => setShowHelp(true)} title="How to play">?</button>
       </header>
 
       {/* STATS */}
       <div className="stats-row">
-        {[
-          { l: 'Time',   v: fmt(elapsed),     mono: true,  color: undefined },
-          { l: 'Moves',  v: String(moves),     mono: true,  color: undefined },
-          { l: 'Par',    v: parLabel,           mono: false, color: parColor },
-          { l: 'Streak', v: `${streak}`,        mono: true,  color: undefined },
-          { l: 'Next',   v: nextIn,             mono: true,  color: undefined },
-        ].map(({ l, v, mono, color }) => (
+        {([
+          { l: 'Time',   v: fmt(elapsed),  mono: true,  color: undefined },
+          { l: 'Moves',  v: String(moves), mono: true,  color: undefined },
+          { l: 'Par',    v: parLabel,       mono: false, color: parColor },
+          { l: 'Streak', v: String(streak), mono: true,  color: undefined },
+          { l: 'Next',   v: nextIn,         mono: true,  color: undefined },
+        ] as { l: string; v: string; mono: boolean; color: string | undefined }[]).map(({ l, v, mono, color }) => (
           <div className="stat" key={l}>
             <span className="stat-l">{l}</span>
             <span className={`stat-v${mono ? ' mono' : ''}`} style={color ? { color } : undefined}>{v}</span>
@@ -483,12 +457,9 @@ export default function App() {
 
       {/* PROGRESS */}
       <div className="progress-row">
-        {stones.map((s) => (
-          <span
-            key={s.id}
-            className={`prog-dot${s.locked ? ' prog-locked' : ''}`}
-            style={s.locked ? { background: s.color, boxShadow: `0 0 8px ${s.glow}` } : { borderColor: s.color }}
-          />
+        {stones.map(s => (
+          <span key={s.id} className={`prog-dot${s.locked ? ' prog-locked' : ''}`}
+            style={s.locked ? { background: s.color, boxShadow: `0 0 8px ${s.glow}` } : { borderColor: s.color }} />
         ))}
         <span className="prog-label">{locked}/{count} locked</span>
       </div>
@@ -519,31 +490,58 @@ export default function App() {
               ))
             )}
 
-            {/* Goal rings — labeled with stone number */}
+            {/* Connector lines: dashed line from stone to its goal */}
+            <svg style={{ position: 'absolute', inset: 0, width: gridPx, height: gridPx, pointerEvents: 'none', overflow: 'visible', zIndex: 1 }}>
+              {stones.filter(s => !s.locked).map(s => (
+                <line key={s.id}
+                  x1={s.col * cellPx + cellPx / 2}
+                  y1={s.row * cellPx + cellPx / 2}
+                  x2={s.goalCol * cellPx + cellPx / 2}
+                  y2={s.goalRow * cellPx + cellPx / 2}
+                  stroke={s.color} strokeWidth={1.5}
+                  strokeDasharray="5 4" opacity={0.2} strokeLinecap="round"
+                />
+              ))}
+            </svg>
+
+            {/* Goal rings */}
             {stones.map(s => (
               <div key={`g${s.id}`}
                 className={`goal${s.locked ? ' goal-done' : ' goal-wait'}`}
                 style={{
-                  left: s.goalCol * cellPx + offset,
-                  top:  s.goalRow * cellPx + offset,
+                  left: s.goalCol * cellPx + offset, top: s.goalRow * cellPx + offset,
                   width: stonePx, height: stonePx,
-                  borderColor: s.color,
-                  boxShadow: `0 0 10px ${s.glow}`,
+                  borderColor: s.color, boxShadow: `0 0 10px ${s.glow}`,
                 }}
               >
                 <span className="goal-label" style={{ color: s.color }}>{s.id + 1}</span>
               </div>
             ))}
 
-            {/* Stones — labeled with matching number */}
+            {/* Ghost preview stones (hover feedback) */}
+            {previewStones && previewStones.map((gs, i) => {
+              const s = stones[i]
+              if (gs.row === s.row && gs.col === s.col) return null
+              return (
+                <div key={`ghost${gs.id}`}
+                  className={`stone-ghost${gs.locked ? ' ghost-lock' : ''}`}
+                  style={{
+                    left: gs.col * cellPx + offset, top: gs.row * cellPx + offset,
+                    width: stonePx, height: stonePx,
+                    background: gs.color,
+                    boxShadow: gs.locked ? `0 0 14px ${gs.glow}` : undefined,
+                  }}
+                />
+              )
+            })}
+
+            {/* Stones */}
             {stones.map(s => (
               <div key={`s${s.id}`}
                 className={`stone${s.locked ? ' stone-locked' : ''}${won ? ' stone-win' : ''}`}
                 style={{
-                  left:   s.col * cellPx + offset,
-                  top:    s.row * cellPx + offset,
-                  width:  stonePx,
-                  height: stonePx,
+                  left: s.col * cellPx + offset, top: s.row * cellPx + offset,
+                  width: stonePx, height: stonePx,
                   background: `radial-gradient(circle at 35% 30%, color-mix(in srgb, ${s.color} 50%, white), ${s.color})`,
                   boxShadow: s.locked
                     ? `0 0 0 2.5px ${s.color}, 0 0 20px ${s.glow}, 0 0 40px ${s.glow}`
@@ -558,9 +556,9 @@ export default function App() {
               </div>
             ))}
 
-            {/* Direction flash overlay */}
+            {/* Direction flash */}
             {flashDir && (
-              <div className={`slide-flash slide-flash-${flashDir}`} key={flashDir + Date.now()}>
+              <div className={`slide-flash slide-flash-${flashDir}`} key={`flash-${moves}`}>
                 <span>{DIR_ARROW[flashDir]}</span>
               </div>
             )}
@@ -568,7 +566,7 @@ export default function App() {
         )}
       </div>
 
-      {/* MOVE TRAIL */}
+      {/* Move trail */}
       {moveLog.length > 0 && (
         <div className="move-trail">
           {moveLog.map((d, i) => (
@@ -581,52 +579,30 @@ export default function App() {
 
       {/* D-PAD */}
       <div className="dpad">
-        <div className="dpad-row">
-          <button
-            className={`dpad-btn${flashDir === 'up' ? ' flash' : ''}${hintDir === 'up' ? ' hint' : ''}`}
-            onClick={() => makeMove('up')} aria-label="Up" disabled={solving}>↑</button>
-        </div>
-        <div className="dpad-row">
-          {(['left', 'down', 'right'] as Dir[]).map(dir => (
-            <button key={dir}
-              className={`dpad-btn${flashDir === dir ? ' flash' : ''}${hintDir === dir ? ' hint' : ''}`}
-              onClick={() => makeMove(dir)} aria-label={dir} disabled={solving}>
-              {DIR_ARROW[dir]}
-            </button>
-          ))}
-        </div>
+        <div className="dpad-row">{dpadBtn('up')}</div>
+        <div className="dpad-row">{dpadBtn('left')}{dpadBtn('down')}{dpadBtn('right')}</div>
       </div>
 
       {/* ACTIONS */}
       <div className="action-row">
         <button className="action-btn" onClick={undo} disabled={history.length === 0 || won || solving}>↩ Undo</button>
         <button className="action-btn" onClick={reset}>↺ Reset</button>
-        <button
-          className={`action-btn hint-btn${hintUsed ? ' hint-used' : ''}`}
-          onClick={showHint}
-          disabled={won || solving}
-          title="Show next optimal move"
-        >
+        <button className={`action-btn hint-btn${hintUsed ? ' hint-used' : ''}`}
+          onClick={showHint} disabled={won || solving} title="Show next optimal move">
           {hintDir ? `Go ${DIR_ARROW[hintDir]}` : '💡 Hint'}
         </button>
         <button
           className={`action-btn solve-btn${solving ? ' active' : ''}`}
           onClick={() => {
-            if (solving) {
-              cancelSolve.current = true
-              if (solveRef.current) clearTimeout(solveRef.current)
-              setSolving(false)
-            } else {
-              watchSolve()
-            }
+            if (solving) { cancelSolve.current = true; if (solveRef.current) clearTimeout(solveRef.current); setSolving(false) }
+            else watchSolve()
           }}
           disabled={won && !solving}
-          title={solving ? 'Stop' : 'Watch optimal solution'}
         >
           {solving ? '⏹ Stop' : '▶ Solve'}
         </button>
       </div>
-      <p className="kb-hint">Arrow keys · WASD · Ctrl+Z undo · R reset · Swipe on grid</p>
+      <p className="kb-hint">Hover arrows to preview · Arrow keys · Ctrl+Z undo · R reset</p>
 
       {/* WIN OVERLAY */}
       {showWin && (
@@ -642,12 +618,7 @@ export default function App() {
             <p className="modal-sub">All stones found their mark.</p>
             <div className="modal-score" style={{ color: parDiff <= 0 ? '#44ee88' : '#ffcc44' }}>{parLabel}</div>
             <div className="modal-grid">
-              {[
-                { l: 'Time',   v: fmt(elapsed) },
-                { l: 'Moves',  v: String(moves) },
-                { l: 'Par',    v: String(puzzle.par) },
-                { l: 'Streak', v: String(streak) },
-              ].map(({ l, v }) => (
+              {[{ l: 'Time', v: fmt(elapsed) }, { l: 'Moves', v: String(moves) }, { l: 'Par', v: String(puzzle.par) }, { l: 'Streak', v: String(streak) }].map(({ l, v }) => (
                 <div className="mstat" key={l}>
                   <span className="mstat-l">{l}</span>
                   <span className="mstat-v">{v}</span>
@@ -655,7 +626,7 @@ export default function App() {
               ))}
             </div>
             <div className="win-trail">
-              {moveLog.map((d, i) => <span key={i} className="trail-arrow" style={{opacity:0.5+i/moveLog.length*0.5}}>{DIR_ARROW[d]}</span>)}
+              {moveLog.map((d, i) => <span key={i} className="trail-arrow" style={{ opacity: 0.5 + i / moveLog.length * 0.5 }}>{DIR_ARROW[d]}</span>)}
             </div>
             <p className="modal-next">Next puzzle in <span className="mono">{nextIn}</span></p>
             <button className="modal-btn" onClick={() => setShowWin(false)}>Continue</button>
@@ -668,14 +639,13 @@ export default function App() {
         <div className="overlay" onClick={() => setShowHelp(false)}>
           <div className="modal help-modal" onClick={e => e.stopPropagation()}>
             <h2 className="modal-title" style={{ fontSize: 26, textAlign: 'left', marginBottom: 10 }}>How to Play</h2>
-            <p className="help-intro">Slide all stones at once. Lock each numbered stone onto its matching numbered ring.</p>
+            <p className="help-intro">Slide all stones at once. Each numbered stone must reach its matching numbered goal ring.</p>
             <div className="rules">
               {[
-                { icon: '↕↔', t: <>Tap an arrow (or keyboard/swipe) to <strong>slide all unlocked stones</strong> that direction at once</> },
-                { icon: '🔒', t: <>A stone <strong>locks permanently</strong> the instant it lands on its matching numbered goal ring</> },
-                { icon: '🧱', t: <>Stones <strong>block each other</strong> — use locked stones as walls to position others</> },
-                { icon: '⭐', t: <>Beat the <strong>par</strong> move count for Eagle or Birdie. Undo is always free.</> },
-                { icon: '💡', t: <><strong>Hint</strong> shows the optimal next move from wherever you are. <strong>Solve</strong> plays through the full solution.</> },
+                { icon: '👆', t: <><strong>Hover an arrow</strong> to preview exactly where each stone will land before committing</> },
+                { icon: '↕↔', t: <>Press an arrow (or keyboard/swipe) to <strong>slide all unlocked stones</strong> that direction at once</> },
+                { icon: '🔒', t: <>A stone <strong>locks</strong> the instant it lands on its matching numbered ring — and becomes a permanent wall</> },
+                { icon: '💡', t: <><strong>Hint</strong> always shows the optimal next move from wherever you are. <strong>Solve</strong> plays the full solution.</> },
               ].map(({ icon, t }, i) => (
                 <div className="rule" key={i}>
                   <span className="rule-icon">{icon}</span>
@@ -684,10 +654,7 @@ export default function App() {
               ))}
             </div>
             <div className="help-keys">
-              <span>↑↓←→ or WASD</span><span>·</span>
-              <span>Ctrl+Z undo</span><span>·</span>
-              <span>R reset</span><span>·</span>
-              <span>Swipe grid</span>
+              <span>↑↓←→ or WASD</span><span>·</span><span>Ctrl+Z undo</span><span>·</span><span>R reset</span>
             </div>
             <button className="modal-btn" style={{ marginTop: 20 }} onClick={() => setShowHelp(false)}>Let's go!</button>
           </div>
