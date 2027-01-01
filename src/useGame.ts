@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useReducer } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
 import type { Result } from './results'
-import { createPuzzle, isSame, isSolved, slide, solve, type Dir, type GridSize, type Puzzle, type Stone } from './puzzle'
+import { isSame, isSolved, slide, solve, type Dir, type Puzzle, type Stone } from './puzzle'
 
 const STEP = 340
 
@@ -88,8 +88,7 @@ export function play(game: Game, action: Action): Game {
   }
 }
 
-export function useGame(day: Date, n: GridSize, onWin: (puzzle: Puzzle, result: Result) => void) {
-  const puzzle = useMemo(() => createPuzzle(n, day), [n, day])
+export function useGame(puzzle: Puzzle, onWin: (puzzle: Puzzle, result: Result) => void) {
   const [game, act] = useReducer(play, puzzle, fresh)
 
   useEffect(() => act({ type: 'open', puzzle }), [puzzle])

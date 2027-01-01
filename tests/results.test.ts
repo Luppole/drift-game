@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shareText } from '../src/format'
+import { link, shareText } from '../src/format'
 import { addDays, addResult, dayKey, puzzleKey, readDay, sizeStats, streaks, type Results } from '../src/results'
 
 const NOW = new Date(2027, 0, 1)
@@ -44,7 +44,7 @@ describe('results', () => {
   })
 
   it('can be shared with a link to the same puzzle', () => {
-    const text = shareText({ day: NOW, n: 6, par: 2, path: ['up', 'left', 'down'], ms: 65_000, hint: false }, 'https://a.b/')
+    const text = shareText({ day: NOW, n: 6, par: 2, path: ['up', 'left', 'down'], ms: 65_000, hint: false }, link(NOW, 6, 'https://a.b/'))
     expect(text).toBe('Drift, Jan 1, 2027, 6×6\n↑←↓\n3 moves (Par +1) in 01:05\nhttps://a.b/?day=2027-01-01&size=6')
   })
 })

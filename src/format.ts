@@ -17,14 +17,16 @@ export const score = (moves: number, par: number) => (moves === par ? 'Par' : `P
 /** The address of one puzzle, so that a friend opens the same one. */
 export const link = (day: Date, n: GridSize, page: string) => `${page}?day=${dayKey(day)}&size=${n}`
 
+export const customLink = (code: string, page: string) => `${page}?puzzle=${code}`
+
 export function shareText(
-  { day, n, par, path, ms, hint }: { day: Date; n: GridSize; par: number; path: Dir[]; ms: number; hint: boolean },
-  page: string,
+  { day, n, par, path, ms, hint }: { day: Date | null; n: GridSize; par: number; path: Dir[]; ms: number; hint: boolean },
+  address: string,
 ) {
   return [
-    `Drift, ${longDay(day)}, ${n}×${n}`,
+    `Drift, ${day ? longDay(day) : 'made by hand'}, ${n}×${n}`,
     path.map(dir => ARROWS[dir]).join(''),
     `${path.length} moves (${score(path.length, par)}) in ${clock(ms)}${hint ? ', with a hint' : ''}`,
-    link(day, n, page),
+    address,
   ].join('\n')
 }
