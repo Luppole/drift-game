@@ -1,10 +1,12 @@
-import { CalendarDays, ChartNoAxesColumn, CircleHelp, Lightbulb, Moon, Play, RotateCcw, Square, Sun, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
+import { CalendarDays, ChartNoAxesColumn, CircleHelp, Lightbulb, Moon, Pencil, Play, RotateCcw, Square, Sun, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import { Board } from './Board'
 import { Calendar } from './Calendar'
+import { codeOf, finish, readCode } from './custom'
 import { Dialog } from './Dialog'
-import { ARROWS, clock, longDay, score, shareText } from './format'
-import { slide, SIZES, type Dir, type GridSize, type Puzzle } from './puzzle'
+import { Editor } from './Editor'
+import { ARROWS, clock, customLink, link, longDay, score, shareText } from './format'
+import { createPuzzle, slide, SIZES, type Dir, type GridSize, type Puzzle } from './puzzle'
 import {
   addDays, addResult, dayKey, loadResults, puzzleKey, readDay, saveResults, sizeStats, solvedSizes, streaks, today, type Result,
 } from './results'
@@ -15,6 +17,7 @@ const KEYS: Record<string, Dir> = {
 }
 
 const address = new URLSearchParams(location.search)
+const firstCustom = readCode(address.get('puzzle'))
 const firstSize = Number(address.get('size')) as GridSize
 
 type Open = 'won' | 'stats' | 'help' | 'calendar' | null
@@ -22,6 +25,8 @@ type Open = 'won' | 'stats' | 'help' | 'calendar' | null
 export default function App() {
   const [day, setDay] = useState(() => readDay(address.get('day')) ?? today())
   const [size, setSize] = useState<GridSize>(SIZES.includes(firstSize) ? firstSize : 6)
+  const [custom, setCustom] = useState(() => firstCustom && finish(firstCustom))
+  const [editing, setEditing] = useState(false)
   const [results, setResults] = useState(loadResults)
   const [open, setOpen] = useState<Open>(null)
   const [preview, setPreview] = useState<Dir | null>(null)
@@ -30,16 +35,18 @@ export default function App() {
   const [now, setNow] = useState(Date.now)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const onWin = useCallback((puzzle: Puzzle, result: Result) => {
-    setResults(all => addResult(all, puzzleKey(puzzle.day, puzzle.n), result))
+    const { day } = puzzle
+    if (day) setResults(all => addResult(all, puzzleKey(day, puzzle.n), result))
   }, [])
-  const game = useGame(day, size, onWin)
-  const { puzzle, stones, path, solved, shown, showing, hint, hintUsed, ms, act, slideTo } = game
+  const puzzle = useMemo(() => custom ?? createPuzzle(size, day), [custom, size, day])
+  const game = useGame(puzzle, onWin)
+  const { stones, path, solved, shown, showing, hint, hintUsed, ms, act, slideTo } = game
 
   const isToday = dayKey(day) === dayKey(today())
   const streak = streaks(results)
   const locked = stones.filter(s => s.locked).length
   const time = ms ?? (game.startedAt && !shown ? Math.max(0, now - game.startedAt) : 0)
-  const old = results[puzzleKey(day, size)]
+  const old = custom ? undefined : results[puzzleKey(day, size)]
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -71,7 +78,7 @@ export default function App() {
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (open) return
+      if (open || editing) return
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
       if (event.ctrlKey || event.metaKey) {
         if (key !== 'z') return
@@ -84,11 +91,13 @@ export default function App() {
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
-  }, [open, act, slideTo])
+  }, [open, editing, act, slideTo])
 
   const choose = (nextDay: Date, nextSize: GridSize) => {
     setDay(nextDay)
     setSize(nextSize)
+    setCustom(null)
+    setEditing(false)
     setOpen(null)
     setCopied(false)
     // Today's puzzle keeps the short address, so that a bookmark opens a new one tomorrow.
@@ -96,9 +105,24 @@ export default function App() {
     history.replaceState(null, '', plain ? location.pathname : `?day=${dayKey(nextDay)}&size=${nextSize}`)
   }
 
+  const playCustom = (next: Puzzle) => {
+    setCustom(next)
+    setEditing(false)
+    setCopied(false)
+    act({ type: 'open', puzzle: next })
+    history.replaceState(null, '', customLink(codeOf(next), location.pathname))
+  }
+
+  const edit = () => {
+    setEditing(true)
+    setOpen(null)
+  }
+
   const share = async () => {
+    const page = location.origin + location.pathname
     const text = shareText(
-      { day, n: size, par: puzzle.par, path, ms: time, hint: hintUsed }, location.origin + location.pathname,
+      { day: puzzle.day, n: puzzle.n, par: puzzle.par, path, ms: time, hint: hintUsed },
+      custom ? customLink(codeOf(custom), page) : link(day, size, page),
     )
     await navigator.clipboard.writeText(text)
     setCopied(true)
@@ -139,7 +163,7 @@ export default function App() {
       <header className="hdr">
         <div>
           <h1>Drift</h1>
-          <p>{isToday ? `Today, ${longDay(day)}` : longDay(day)}</p>
+          <p>{editing ? 'Make your own puzzle' : custom ? 'A puzzle made by hand' : isToday ? `Today, ${longDay(day)}` : longDay(day)}</p>
         </div>
         <button className="icon-btn" aria-label="Choose a day" title="Choose a day" onClick={() => setOpen('calendar')}>
           <CalendarDays />
@@ -160,21 +184,37 @@ export default function App() {
         </button>
       </header>
 
-      <main>
-        <div className="size-row" role="group" aria-label="Size">
+      {editing && (
+        <main>
+          <Editor start={custom} onPlay={playCustom} />
+          <button className="quiet" onClick={() => choose(day, size)}>Back to the daily puzzle</button>
+        </main>
+      )}
+
+      {!editing && <main>
+        {custom && (
+          <div className="size-row">
+            <button className="size-btn" onClick={() => choose(day, size)}>Daily puzzle</button>
+            <button className="size-btn" onClick={edit}><Pencil /> Change it</button>
+          </div>
+        )}
+        {!custom && <div className="size-row" role="group" aria-label="Size">
           {SIZES.map(n => (
             <button key={n} className="size-btn" aria-pressed={size === n} onClick={() => choose(day, n)}>
               {n}×{n}
               {results[puzzleKey(day, n)] && <span role="img" aria-label="solved" className="tick" />}
             </button>
           ))}
-        </div>
+          <button className="size-btn" aria-label="Make your own puzzle" title="Make your own puzzle" onClick={edit}>
+            <Pencil />
+          </button>
+        </div>}
 
         <dl className="stats-row">
           <div><dt>Time</dt><dd>{clock(time)}</dd></div>
           <div><dt>Moves</dt><dd>{path.length}</dd></div>
           <div><dt>Par</dt><dd>{puzzle.par}</dd></div>
-          <div><dt>Streak</dt><dd>{streak.current}</dd></div>
+          {!custom && <div><dt>Streak</dt><dd>{streak.current}</dd></div>}
         </dl>
 
         <div
@@ -183,8 +223,8 @@ export default function App() {
           onTouchEnd={swipe}
         >
           <Board
-            key={puzzleKey(puzzle.day, puzzle.n)}
-            puzzle={puzzle}
+            key={codeOf(puzzle)}
+            n={puzzle.n}
             stones={stones}
             preview={preview && !showing && !solved ? slide(stones, puzzle.n, preview) : null}
             solved={solved}
@@ -203,7 +243,7 @@ export default function App() {
               : <button onClick={() => act({ type: 'show' })} disabled={solved}><Play /> Show solution</button>}
           </div>
         </div>
-      </main>
+      </main>}
 
       {open === 'won' && (
         <Dialog title="All locked in" onClose={() => setOpen(null)}>
@@ -215,7 +255,9 @@ export default function App() {
           <p className="trail">{path.map(dir => ARROWS[dir]).join(' ')}</p>
           <div className="buttons">
             <button onClick={share}>{copied ? 'Copied' : 'Copy result'}</button>
-            {nextSize ? (
+            {custom ? (
+              <button className="primary" onClick={edit}>Make your own</button>
+            ) : nextSize ? (
               <button className="primary" onClick={() => choose(day, nextSize)}>Play {nextSize}×{nextSize}</button>
             ) : solvedSizes(results, addDays(day, -1)).length < 3 && readDay(dayKey(addDays(day, -1))) ? (
               <button className="primary" onClick={() => choose(addDays(day, -1), 5)}>Play the day before</button>
@@ -262,7 +304,7 @@ export default function App() {
             <li>Lock every stone. Par is the smallest number of moves.</li>
           </ul>
           <p>Swipe, use the arrow keys or WASD, or press the arrows. Point at an arrow to see where the stones would stop.</p>
-          <p className="note">Ctrl+Z takes a move back, R starts over and H gives a hint. Everybody gets the same three puzzles each day.</p>
+          <p className="note">Ctrl+Z takes a move back, R starts over and H gives a hint. Everybody gets the same three puzzles each day. With the pencil you can make your own and send it to a friend.</p>
         </Dialog>
       )}
     </div>
