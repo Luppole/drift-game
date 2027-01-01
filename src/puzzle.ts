@@ -12,7 +12,8 @@ export interface Stone {
 
 export interface Puzzle {
   n: GridSize
-  day: Date
+  /** Null for a puzzle that somebody made by hand. */
+  day: Date | null
   stones: Stone[]
   /** The fewest moves that solve it. */
   par: number

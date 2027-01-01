@@ -27,6 +27,16 @@ There is a new puzzle every day in three sizes: 5×5, 6×6 and 7×7. You can als
 
 If you get stuck, **Hint** gives the next move and **Show solution** plays one of the shortest ways.
 
+## Make your own puzzle
+
+<img src="docs/editor.png" width="320" align="right" alt="The editor: three stones and their rings on a 5×5 board, and a line that says how many moves it takes" />
+
+Press the pencil and drag the stones and rings where you want them. The same solver that checks the daily puzzles tells you at once whether yours can be solved, and in how many moves.
+
+**Copy link** puts the whole puzzle in the address, such as `?puzzle=5-0044-1223`, so a friend can play it without any server. Your last draft stays in your browser.
+
+<br clear="right" />
+
 ## What counts
 
 - The streak is the number of days in a row with at least one solved puzzle.
@@ -42,6 +52,8 @@ If you get stuck, **Hint** gives the next move and **Show solution** plays one o
 | File | What it does |
 | :-- | :-- |
 | `src/puzzle.ts` | Sliding, solving and making puzzles |
+| `src/custom.ts` | Puzzles made by hand, and their links |
+| `src/Editor.tsx` | The editor |
 | `src/results.ts` | Results, streaks and records |
 | `src/useGame.ts` | One game: moves, undo, hints and the shown solution |
 | `src/App.tsx` | The page |

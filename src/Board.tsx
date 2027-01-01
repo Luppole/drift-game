@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { Puzzle, Stone } from './puzzle'
+import type { Stone } from './puzzle'
 
 const COLORS = ['#ff4466', '#4499ff', '#44ee88', '#ffcc44', '#cc44ff']
 
@@ -7,15 +7,14 @@ const at = (row: number, col: number, id: number) =>
   ({ '--row': row, '--col': col, '--color': COLORS[id] }) as CSSProperties
 
 interface Props {
-  puzzle: Puzzle
+  n: number
   stones: Stone[]
   /** Where the stones would go with the move under the pointer. */
-  preview: Stone[] | null
-  solved: boolean
+  preview?: Stone[] | null
+  solved?: boolean
 }
 
-export function Board({ puzzle, stones, preview, solved }: Props) {
-  const { n } = puzzle
+export function Board({ n, stones, preview, solved }: Props) {
   const label = stones
     .map(s =>
       s.locked
