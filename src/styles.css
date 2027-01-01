@@ -523,6 +523,14 @@ thead th {
   background: #33cc77;
 }
 
+@media (max-width: 350px) {
+  .actions button {
+    min-width: 0;
+    width: 100%;
+    padding: 0 8px;
+  }
+}
+
 @media (max-width: 380px) {
   .size-row {
     gap: 6px;
